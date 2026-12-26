@@ -1,21 +1,25 @@
-# perceptual-radon
+# radon
+
+Version 0.1.0
 
 Rust implementation of the libpHash Radon image digest using 180 central projections.
+
+[**Benchmark results**](#performance) · **Lower median runtime on 5 of 6 inputs.** Speed relative to the reference ranged from **0.72× to 1.56×**. All 6 outputs matched.
 
 ## Usage
 
 Add the library to a Rust project with Cargo.
 
 ```sh
-cargo add --git https://github.com/3esmit/perceptual-radon.git perceptual-radon
+cargo add --git https://github.com/3esmit/rust-radon.git --branch codex/hash-compatibility-benchmarks radon
 ```
 
 ```rust
-use perceptual_radon::Rgb;
+use radon::Rgb;
 
 let rgb = vec![127; 64 * 64 * 3];
 let image = Rgb { width: 64, height: 64, pixels: &rgb };
-let signature = perceptual_radon::hash(&image).unwrap();
+let signature = radon::hash(&image).unwrap();
 ```
 
 Pass one decoded `Rgb` image with each dimension between 1 and 1024 pixels. Supply exactly `width * height * 3` bytes of packed RGB8 in row-major order, with orientation already applied.
@@ -24,30 +28,41 @@ The `Vec<u8>` holds 40 coefficient bytes. Center both vectors by subtracting the
 
 The algorithm smooths the luma plane, samples 180 lines through the image center and transforms their normalized variances. A constant variance profile yields 40 zero bytes.
 
-## Implementation notes
+## Performance
 
-Rust accumulates each line’s sample count, sum and sum of squares during interpolation, eliminating the reference’s projection image and its copy. It rounds each interpolated value to a byte before updating those sums and reuses the cosine table for all 40 output coefficients. The `e5bdad184` profile samples lines bilinearly, while pHash 0.9.4 and 0.9.6 follow integer coordinates by quadrant and can produce different digest bytes.
+Times are medians per call. **Time vs. reference** shows the percentage of time saved or added. **Speedup** is reference time divided by Rust time. Values above 1× favor Rust.
 
-## Performance and resource use
+### `hash` vs. pHash
 
-The v7 run checked all 6 cases below against freshly executed references and the v6 outputs. The v6 column gives the earlier Rust median for the same input. The two runs were independent, so changes between releases also reflect machine load.
+| Input | Time vs. reference | Speedup | Rust (µs) | Reference (µs) |
+| --- | ---: | ---: | ---: | ---: |
+| 64×64 noise | **11.05% less** | 1.12× | 311.201 | 349.845 |
+| 512×512 noise | **35.85% less** | 1.56× | 7,583.337 | 11,821.762 |
+| 512×512 pattern | **30.97% less** | 1.45× | 7,223.701 | 10,464.751 |
+| 640×480 noise | **18.46% less** | 1.23× | 9,109.217 | 11,171.016 |
+| 640×480 noise B | **39.31% more** | 0.72× | 14,777.08 | 10,607.524 |
+| 1024×1024 noise | **25.02% less** | 1.33× | 25,860.71 | 34,490.191 |
 
-Tests used Rust 1.90.0 in release mode on Linux x86-64 with an Intel Xeon Platinum 8370C. Each process ran on one logical CPU. Different cases could run concurrently. Times are per call. Noise uses NumPy 2.3.5 with a fresh default_rng(51979) for each RGB size. Noise B uses seed 7917. The pattern combines gradients, XOR and products of pixel coordinates.
+**640×480 noise B.** Rust took more time in the main run. A separate check alternated both implementations on one logical CPU. Rust had the lower median in all 12 pairs of 51 calls, with the same 40 bytes on every call. The table above keeps the main result.
 
-CPU is mean process time per call. Peak RSS includes the input, libraries and runtime. PSS counts a proportional share of resident pages. VM includes virtual reservations. Rust used one thread.
+| Repeat | Calls | Median µs | p95 µs |
+| --- | ---: | ---: | ---: |
+| Rust | 612 | 10,855.071 | 21,361.657 |
+| pHash | 612 | 15,729.34 | 27,943.886 |
 
-### `hash` and pHash e5bdad184
+<details>
+<summary>hash — latency, throughput, CPU, memory, allocations and I/O</summary>
 
-All 6 outputs matched. Rust had a lower median in 5 of 6 cases. The reference had a lower median on 640×480 noise B. Each row uses 51 warm Rust calls and 21 reference calls. A ratio above 1 favors Rust.
+Each row uses 51 warm Rust calls and 21 reference calls. CPU is mean process time per call. Peak RSS includes the input, libraries and runtime. PSS counts a proportional share of resident pages. VM includes virtual reservations.
 
-| Input | v6 µs | v7 µs | v7 p95 µs | Ref µs | Ref p95 µs | Ref / Rust | Calls/s |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 64×64 noise | 289.2 | 311.2 | 492.1 | 349.8 | 437.1 | 1.124× | 3213.4 |
-| 512×512 noise | 6426.0 | 7583.3 | 13,811 | 11,822 | 34,273 | 1.559× | 131.9 |
-| 512×512 pattern | 6715.9 | 7223.7 | 14,098 | 10,465 | 19,574 | 1.449× | 138.4 |
-| 640×480 noise | 7480.7 | 9109.2 | 17,997 | 11,171 | 16,048 | 1.226× | 109.8 |
-| 640×480 noise B | 7427.9 | 14,777 | 25,223 | 10,608 | 12,028 | 0.718× | 67.67 |
-| 1024×1024 noise | 22,281 | 25,861 | 36,283 | 34,490 | 41,697 | 1.334× | 38.67 |
+| Input | Rust p95 µs | Ref p95 µs | Rust calls/s |
+| --- | ---: | ---: | ---: |
+| 64×64 noise | 492.1 | 437.1 | 3213.4 |
+| 512×512 noise | 13,811 | 34,273 | 131.9 |
+| 512×512 pattern | 14,098 | 19,574 | 138.4 |
+| 640×480 noise | 17,997 | 16,048 | 109.8 |
+| 640×480 noise B | 25,223 | 12,028 | 67.67 |
+| 1024×1024 noise | 36,283 | 41,697 | 38.67 |
 
 | Input | CPU µs | Ref CPU µs | Peak RSS MiB | Ref RSS MiB | End PSS MiB | Peak VM MiB |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -57,9 +72,6 @@ All 6 outputs matched. Rust had a lower median in 5 of 6 cases. The reference ha
 | 640×480 noise | 10,607 | 12,326 | 3.27 | 5.09 | 2.54 | 8.56 |
 | 640×480 noise B | 8980.9 | 10,861 | 3.32 | 5.00 | 2.59 | 8.56 |
 | 1024×1024 noise | 28,739 | 36,339 | 6.09 | 11.43 | 5.36 | 12.27 |
-
-<details>
-<summary>Rust allocations, throughput and operating system counters</summary>
 
 Each heap column is in bytes. The allocation counts separate new allocations and reallocations. Growth sums requests plus positive resize increments. Output is live heap held by the returned value.
 
@@ -107,35 +119,22 @@ Disk traffic, block I/O operations and scheduling counters below cover the full 
 
 </details>
 
-### Repeat on 640×480 noise B
-
-The main run above measured Rust and pHash at different times. A separate check alternated the order of the two implementations on one logical CPU in 12 pairs of 51 calls. The Rust median was lower in 12 pairs. Both implementations produced the same 40 bytes in every call. The original result is retained above.
-
-| Implementation | Calls | Median µs | p95 µs |
-| --- | ---: | ---: | ---: |
-| Rust | 612 | 10,855.1 | 21,361.7 |
-| pHash | 612 | 15,729.3 | 27,943.9 |
-
 <details>
 <summary>Measurement method</summary>
 
-The Rust timer covers the public call on in-memory input after five warm-ups. It excludes startup, input loading, result checks and destruction. First call reports one cold measurement. A separate CPU batch includes result destruction. Calls/s is the reciprocal of the median. The p95 column uses nearest rank.
+Tests used Rust 1.90.0 in release mode on Linux x86-64 with an Intel Xeon Platinum 8370C. Each process used one logical CPU. Different inputs could run concurrently.
 
-A separate Rust executable records live heap bytes above the pre-call baseline. The input, stack space and allocator overhead are excluded. All 11 warm allocation checks agreed. Exact agreement applies to the cases and reference versions shown.
+Noise uses NumPy 2.3.5 with a fresh default_rng(51979) for each RGB size. Noise B uses seed 7917. The pattern combines gradients, XOR and products of pixel coordinates.
 
-</details>
+The Rust timer covers the public call on in-memory input after five warm-ups. It excludes startup, input loading, result checks and destruction. The CPU batch includes result destruction. Calls/s is the reciprocal of the median. The p95 column uses nearest rank.
 
-<details>
-<summary>Other implementations in the earlier benchmark</summary>
-
-The following timings come from the previous comparison on its standard input. They are kept separate because the measurement sessions and some output formats differ.
-
-| Earlier input | Implementation | Median µs | p95 µs | Output or scope |
-| --- | --- | ---: | ---: | ---: |
-| 640×480 noise B | pHash 0.9.4 (C++) | 9032.2 | 11,029 | 150 bits differ |
-| 640×480 noise B | pHash 0.9.6 (C++) | 9086.5 | 11,644 | 150 bits differ |
+A separate Rust executable measures live heap bytes above the pre-call baseline. Input, stack space and allocator overhead are excluded. All 11 warm allocation checks agreed. Exact agreement applies to the inputs and reference profiles shown.
 
 </details>
+
+## Implementation notes
+
+Rust accumulates each line’s sample count, sum and sum of squares during interpolation, eliminating the reference’s projection image and its copy. It rounds each interpolated value to a byte before updating those sums and reuses the cosine table for all 40 output coefficients. The projection uses bilinear sampling. Following integer coordinates by quadrant can produce different digest bytes.
 
 ## Development
 
@@ -143,8 +142,8 @@ Run `cargo test --all-features` with Rust 1.90 or later.
 
 ## References
 
-- <https://github.com/aetilius/pHash/tree/e5bdad184f88c6d0e43f188c634b5e2e10ab7779/src>
+- [pHash reference source](https://github.com/aetilius/pHash/tree/e5bdad184f88c6d0e43f188c634b5e2e10ab7779/src)
 
 ## Origin and license
 
-Original Rust implementation at revision `cf2593cf24a7f5633393ce2afda87690086749eb`. See [AGPL-3.0-or-later](https://github.com/3esmit/perceptual-radon/blob/0fa79028d90ab1fcb73bc4d8376d07276434544b/LICENSE).
+This Rust implementation is licensed under [AGPL-3.0-or-later](https://github.com/3esmit/rust-radon/blob/main/LICENSE).
