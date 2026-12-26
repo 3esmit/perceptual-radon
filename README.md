@@ -17,7 +17,7 @@ Each case counts equally in the median. [See per-input timings and resource use]
 Add the library to a Rust project with Cargo.
 
 ```sh
-cargo add --git https://github.com/3esmit/rust-radon.git --branch codex/hash-compatibility-benchmarks radon
+cargo add --git https://github.com/3esmit/rust-radon.git --branch main radon
 ```
 
 ```rust
