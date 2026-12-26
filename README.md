@@ -4,7 +4,13 @@ Version 0.1.0
 
 Rust implementation of the libpHash Radon image digest using 180 central projections.
 
-[**Benchmark results**](#performance) · **Lower median runtime on 5 of 6 inputs.** Speed relative to the reference ranged from **0.72× to 1.56×**. All 6 outputs matched.
+| Reference | Median time saved | Speedup range | Rust faster | Exact matches |
+| --- | ---: | ---: | ---: | ---: |
+| pHash | **21.74%** | 0.72×–1.56× | 5/6 | 6/6 |
+
+**Slower case.** On 640×480 noise B, Rust took **39.31% more time** than pHash in the main run.
+
+Each case counts equally in the median. [See per-input timings and resource use](#performance).
 
 ## Usage
 
@@ -30,7 +36,7 @@ The algorithm smooths the luma plane, samples 180 lines through the image center
 
 ## Performance
 
-Times are medians per call. **Time vs. reference** shows the percentage of time saved or added. **Speedup** is reference time divided by Rust time. Values above 1× favor Rust.
+Times are medians per call. Time saved is the difference between the reference and Rust times divided by the reference time. Speedup is the reference time divided by the Rust time. Values above 1× favor Rust.
 
 ### `hash` vs. pHash
 
